@@ -1,0 +1,5 @@
+Statement failed, SQLSTATE = HY000
+exception 3
+-E_ACESSO_NEGADO
+-Acesso negado ao Portal B2B: usuario sem papel atribuido neste banco
+-At trigger 'TRG_ON_CONNECT' line: 19, col: 5

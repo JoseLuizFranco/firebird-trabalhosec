@@ -1,0 +1,31 @@
+# Grupo 5 - Firebird | Ambiente de laboratório reprodutível
+# Uso:  cd ambiente && docker compose up -d
+services:
+  firebird:
+    image: firebirdsql/firebird:5          # Firebird 5.0.x (testado em 5.0.4.1812)
+    container_name: fb5-sec
+    environment:
+      TZ: America/Sao_Paulo
+      FIREBIRD_ROOT_PASSWORD: masterkey     # SOMENTE LABORATÓRIO - nunca use em produção
+      # ---- Endurecimento (hardening) aplicado no firebird.conf ----
+      FIREBIRD_CONF_AuthServer: Srp256                 # apenas SRP com SHA-256 (sem Legacy_Auth)
+      FIREBIRD_CONF_WireCrypt: Required                # canal cliente/servidor criptografado obrigatório
+      FIREBIRD_CONF_WireCryptPlugin: ChaCha64, ChaCha, Arc4
+      FIREBIRD_CONF_AuditTraceConfigFile: /opt/firebird/audit/fbaudit.conf   # auditoria de sistema
+    ports:
+      - "3055:3050"
+    volumes:
+      - ./config/fbaudit.conf:/opt/firebird/audit/fbaudit.conf:ro
+      - ./data:/var/lib/firebird/data
+      - ./backup:/backup
+      - ./logs:/var/log/fbaudit
+      - ../scripts:/scripts:ro
+
+  cliente:
+    build: ./cliente-python
+    image: fb5-cliente-python
+    container_name: fb5-cliente
+    profiles: ["cliente"]            # só sobe quando chamado: docker compose run --rm cliente /scripts/python/xxx.py
+    depends_on: [firebird]
+    volumes:
+      - ../scripts:/scripts:ro

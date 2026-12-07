@@ -1,0 +1,26 @@
+CENÁRIO 1 - Leitura não bloqueia escrita (MVCC) e SNAPSHOT é estável
+------------------------------------------------------------------------
+B (SNAPSHOT) lê estoque: 900
+A atualiza estoque -100 (sem esperar B) ... e faz COMMIT
+B relê dentro da MESMA transação: 900  <- não vê a mudança (leitura repetível)
+B em NOVA transação: 800
+
+CENÁRIO 2 - READ COMMITTED vê dados confirmados por outros
+------------------------------------------------------------------------
+B (READ COMMITTED) lê: 800
+A atualiza +100 mas AINDA NÃO confirmou
+B lê: 800  <- sem leitura suja (dirty read impossível)
+A confirmou (COMMIT)
+B lê: 900  <- agora vê o valor confirmado
+
+CENÁRIO 3 - Atualização concorrente do MESMO registro (lost update evitado)
+------------------------------------------------------------------------
+A alterou o pedido 3 (não confirmou)
+B tentou alterar o mesmo pedido -> deadlock | -update conflicts with concurrent update | -concurrent transaction number is 287
+O Firebird detecta o conflito: nenhuma atualização é perdida silenciosamente.
+
+CENÁRIO 4 - Falha no meio da transação: ROLLBACK automático
+------------------------------------------------------------------------
+Erro no 2º INSERT: validation error for column "PEDIDOS"."VALOR_TOTAL", value "-5.00"
+Aplicação executou ROLLBACK da transação inteira
+Pedidos antes=6 depois=6

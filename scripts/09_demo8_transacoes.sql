@@ -1,0 +1,55 @@
+/* =====================================================================
+   GRUPO 5 - FIREBIRD 5.0 | DEMO 8 - Segurança transacional (ACID)
+   Executar como SYSDBA.
+   ===================================================================== */
+SET ECHO ON;
+
+/* ---------- ATOMICIDADE: um bloco PSQL é uma unidade indivisível ----------
+   Pedido com 2 itens; o 2º item estoura o estoque (CHECK ESTOQUE >= 0).
+   Resultado esperado: NADA é gravado (nem o pedido, nem o 1º item, nem a baixa). */
+SELECT SKU, ESTOQUE FROM PRODUTOS WHERE SKU IN ('ACM-002','DLT-002');
+SELECT GEN_ID(SEQ_PEDIDOS, 0) AS ULTIMO_PEDIDO, (SELECT COUNT(*) FROM PEDIDOS) AS QTD_PEDIDOS FROM RDB$DATABASE;
+
+SET TERM ^ ;
+EXECUTE BLOCK AS
+  DECLARE PID INTEGER;
+BEGIN
+  INSERT INTO PEDIDOS (CLIENTE_ID, FORNECEDOR_ID, VALOR_TOTAL) VALUES (1, 3, 9999.00)
+    RETURNING ID INTO :PID;
+  INSERT INTO ITENS_PEDIDO VALUES (:PID, 2, 10, 85.00);
+  UPDATE PRODUTOS SET ESTOQUE = ESTOQUE - 10 WHERE ID = 2;       -- ok
+  INSERT INTO ITENS_PEDIDO VALUES (:PID, 4, 100000, 48.00);
+  UPDATE PRODUTOS SET ESTOQUE = ESTOQUE - 100000 WHERE ID = 4;   -- viola CHECK
+END^
+SET TERM ; ^
+COMMIT;
+
+-- Nada mudou: estoque intacto e nenhum pedido novo (a sequence avança - não é transacional)
+SELECT SKU, ESTOQUE FROM PRODUTOS WHERE SKU IN ('ACM-002','DLT-002');
+SELECT GEN_ID(SEQ_PEDIDOS, 0) AS ULTIMO_PEDIDO, (SELECT COUNT(*) FROM PEDIDOS) AS QTD_PEDIDOS FROM RDB$DATABASE;
+
+/* ---------- SAVEPOINT: desfazer parte da transação ---------- */
+UPDATE PRODUTOS SET ESTOQUE = ESTOQUE + 1 WHERE SKU = 'ACM-002';
+SAVEPOINT SP1;
+UPDATE PRODUTOS SET ESTOQUE = 0 WHERE SKU = 'ACM-002';     -- engano!
+ROLLBACK TO SAVEPOINT SP1;
+SELECT SKU, ESTOQUE FROM PRODUTOS WHERE SKU = 'ACM-002';
+ROLLBACK;
+
+/* ---------- CONSISTÊNCIA: regras declarativas rejeitam dados inválidos ---------- */
+INSERT INTO EMPRESAS (CNPJ, RAZAO_SOCIAL, TIPO) VALUES ('12ABC', 'CNPJ invalido', 'C');
+INSERT INTO PEDIDOS (CLIENTE_ID, FORNECEDOR_ID, VALOR_TOTAL) VALUES (999, 3, 10);
+UPDATE PEDIDOS SET STATUS = 'PAGO??' WHERE ID = 1;
+ROLLBACK;
+
+/* ---------- DURABILIDADE: Forced Writes (gravação síncrona em disco) ---------- */
+SET LIST ON;
+SELECT MON$FORCED_WRITES AS FORCED_WRITES, MON$PAGE_SIZE AS PAGE_SIZE,
+       MON$ODS_MAJOR || '.' || MON$ODS_MINOR AS ODS, MON$OLDEST_TRANSACTION AS OIT,
+       MON$OLDEST_ACTIVE AS OAT, MON$NEXT_TRANSACTION AS PROXIMA_TX
+FROM MON$DATABASE;
+
+/* ---------- Isolamento da transação corrente ---------- */
+SELECT RDB$GET_CONTEXT('SYSTEM','ISOLATION_LEVEL') AS ISOLAMENTO_ATUAL,
+       RDB$GET_CONTEXT('SYSTEM','LOCK_TIMEOUT') AS LOCK_TIMEOUT
+FROM RDB$DATABASE;

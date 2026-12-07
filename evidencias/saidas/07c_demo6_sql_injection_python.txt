@@ -1,0 +1,62 @@
+
+==============================================================================
+[Entrada legítima]  entrada = '11111111000101'
+--- versão VULNERÁVEL (concatenação) ---
+SQL enviado ao servidor:
+    SELECT ID, RAZAO_SOCIAL, CNPJ FROM EMPRESAS WHERE CNPJ = '11111111000101'
+   -> (1, 'Alfa Supermercados Ltda', '11111111000101                                          ')
+--- versão SEGURA (parametrizada) ---
+SQL enviado ao servidor:
+    SELECT ID, RAZAO_SOCIAL, CNPJ FROM EMPRESAS WHERE CNPJ = ?    parâmetros: ['11111111000101']
+   -> [(1, 'Alfa Supermercados Ltda', '11111111000101                                          ')]
+
+==============================================================================
+[Tautologia ' OR '1'='1]  entrada = "x' OR '1'='1"
+--- versão VULNERÁVEL (concatenação) ---
+SQL enviado ao servidor:
+    SELECT ID, RAZAO_SOCIAL, CNPJ FROM EMPRESAS WHERE CNPJ = 'x' OR '1'='1'
+   -> (1, 'Alfa Supermercados Ltda', '11111111000101                                          ')
+   -> (2, 'Beta Atacadista S.A.', '22222222000102                                          ')
+   -> (3, 'ACME Industria de Alimentos', '33333333000103                                          ')
+   -> (4, 'Delta Bebidas Ltda', '44444444000104                                          ')
+--- versão SEGURA (parametrizada) ---
+SQL enviado ao servidor:
+    SELECT ID, RAZAO_SOCIAL, CNPJ FROM EMPRESAS WHERE CNPJ = ?    parâmetros: ["x' OR '1'='1"]
+   -> nenhuma linha (entrada tratada como DADO)
+
+==============================================================================
+[UNION para ler PEDIDOS de todos os clientes]  entrada = "x' UNION SELECT ID, 'PEDIDO de ' || CLIENTE_ID || ' valor ' || VALOR_TOTAL, CRIADO_POR FROM PEDIDOS --"
+--- versão VULNERÁVEL (concatenação) ---
+SQL enviado ao servidor:
+    SELECT ID, RAZAO_SOCIAL, CNPJ FROM EMPRESAS WHERE CNPJ = 'x' UNION SELECT ID, 'PEDIDO de ' || CLIENTE_ID || ' valor ' || VALOR_TOTAL, CRIADO_POR FROM PEDIDOS --'
+   -> (1, 'PEDIDO de 1 valor 900.00', 'SYSDBA')
+   -> (3, 'PEDIDO de 2 valor 2550.00', 'SYSDBA')
+   -> (4, 'PEDIDO de 2 valor 960.00', 'SYSDBA')
+   -> (5, 'PEDIDO de 1 valor 300.00', 'BRUNO_VENDAS')
+   -> (6, 'PEDIDO de 1 valor 120.00', 'CLI_ALFA')
+   -> (7, 'PEDIDO de 2 valor 120.00', 'CLI_BETA')
+--- versão SEGURA (parametrizada) ---
+SQL enviado ao servidor:
+    SELECT ID, RAZAO_SOCIAL, CNPJ FROM EMPRESAS WHERE CNPJ = ?    parâmetros: ["x' UNION SELECT ID, 'PEDIDO de ' || CLIENTE_ID || ' valor ' || VALOR_TOTAL, CRIADO_POR FROM PEDIDOS --"]
+   ERRO DO SGBD: Dynamic SQL Error | -SQL error code = -303 | -arithmetic exception, numeric overflow, or string truncation | -string right truncation
+   (o valor foi rejeitado como DADO longo demais p/ CNPJ CHAR(14) - nunca executado como SQL)
+
+==============================================================================
+[UNION para ler CPFs (tabela sem permissão)]  entrada = "x' UNION SELECT ID, NOME, CPF FROM CONTATOS --"
+--- versão VULNERÁVEL (concatenação) ---
+SQL enviado ao servidor:
+    SELECT ID, RAZAO_SOCIAL, CNPJ FROM EMPRESAS WHERE CNPJ = 'x' UNION SELECT ID, NOME, CPF FROM CONTATOS --'
+   ERRO DO SGBD: no permission for SELECT access to TABLE CONTATOS
+--- versão SEGURA (parametrizada) ---
+SQL enviado ao servidor:
+    SELECT ID, RAZAO_SOCIAL, CNPJ FROM EMPRESAS WHERE CNPJ = ?    parâmetros: ["x' UNION SELECT ID, NOME, CPF FROM CONTATOS --"]
+   ERRO DO SGBD: Dynamic SQL Error | -SQL error code = -303 | -arithmetic exception, numeric overflow, or string truncation | -string right truncation
+   (o valor foi rejeitado como DADO longo demais p/ CNPJ CHAR(14) - nunca executado como SQL)
+
+==============================================================================
+CONCLUSÕES
+1) A concatenação permitiu alterar a lógica do SQL (tautologia e UNION).
+2) O ataque a CONTATOS falhou: o MENOR PRIVILÉGIO limitou o estrago - a conta
+   da aplicação não tem SELECT nessa tabela (defesa em profundidade).
+3) Com parâmetros (?), o Firebird compila o comando ANTES de receber o valor:
+   a entrada nunca é interpretada como código.

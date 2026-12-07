@@ -1,0 +1,40 @@
+-- ====================================================================
+-- Saída real: isql -user BRUNO_VENDAS  localhost:/var/lib/firebird/data/portal_b2b.fdb -i /scripts/08b_demo7_pos_revogacao.sql
+-- Firebird LI-V5.0.4.1812 | executado em 06/12/2026 22:28:05
+-- ====================================================================
+-- [AINDA PERMITIDO] SELECT não foi revogado
+SELECT COUNT(*) AS PEDIDOS_VISIVEIS FROM PEDIDOS;
+
+     PEDIDOS_VISIVEIS 
+===================== 
+                    6 
+
+
+-- [AGORA NEGADO] INSERT foi revogado
+INSERT INTO PEDIDOS (CLIENTE_ID, FORNECEDOR_ID, VALOR_TOTAL) VALUES (1, 3, 50.00);
+Statement failed, SQLSTATE = 28000
+no permission for INSERT access to TABLE PEDIDOS
+-Effective user is BRUNO_VENDAS
+After line 6 in file /scripts/08b_demo7_pos_revogacao.sql
+
+-- [AGORA NEGADO] UPDATE (STATUS) foi revogado
+UPDATE PEDIDOS SET STATUS = 'FATURADO' WHERE ID = 3;
+Statement failed, SQLSTATE = 28000
+no permission for UPDATE access to TABLE PEDIDOS
+-Effective user is BRUNO_VENDAS
+After line 9 in file /scripts/08b_demo7_pos_revogacao.sql
+
+-- [AGORA NEGADO] a procedure vulnerável não pode mais ser executada
+SELECT * FROM SP_BUSCA_VULNERAVEL('x'' OR ''1''=''1');
+Statement failed, SQLSTATE = 28000
+no permission for EXECUTE access to PROCEDURE SP_BUSCA_VULNERAVEL
+-Effective user is BRUNO_VENDAS
+After line 12 in file /scripts/08b_demo7_pos_revogacao.sql
+
+-- [AINDA PERMITIDO] a versão segura continua disponível
+SELECT * FROM SP_BUSCA_SEGURA('DLT-002');
+
+SKU                  DESCRICAO                                                                                                                                                                                                                PRECO 
+==================== ======================================================================================================================================================================================================== ===================== 
+DLT-002              Refrigerante 2L (cx 6un)                                                                                                                                                                                                 48.00 
+

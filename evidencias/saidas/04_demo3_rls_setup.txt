@@ -1,0 +1,61 @@
+-- ====================================================================
+-- Saída real: isql -user SYSDBA  localhost:/var/lib/firebird/data/portal_b2b.fdb -i /scripts/04_demo3_rls_setup.sql
+-- Firebird LI-V5.0.4.1812 | executado em 06/12/2026 22:27:34
+-- ====================================================================
+SET TERM ^ ;
+
+/* (a) Descobre a empresa do usuário conectado.
+       SQL SECURITY DEFINER: roda com os privilégios do DONO da função,
+       então o cliente não precisa (e não deve) ter SELECT em EMPRESAS. */
+CREATE OR ALTER FUNCTION FN_MINHA_EMPRESA RETURNS INTEGER
+SQL SECURITY DEFINER
+AS
+BEGIN
+  RETURN (SELECT ID FROM EMPRESAS WHERE LOGIN_PORTAL = CURRENT_USER);
+END^
+SET TERM ; ^
+
+/* (b) Views "RLS": cada cliente enxerga apenas os SEUS pedidos.
+   Obs.: o Firebird proíbe subconsultas em views WITH CHECK OPTION,
+   por isso o filtro foi encapsulado na função FN_MINHA_EMPRESA. */
+CREATE VIEW V_MEUS_PEDIDOS (ID, CLIENTE_ID, FORNECEDOR_ID, DATA_PEDIDO, STATUS, VALOR_TOTAL) AS
+  SELECT ID, CLIENTE_ID, FORNECEDOR_ID, DATA_PEDIDO, STATUS, VALOR_TOTAL
+  FROM PEDIDOS
+  WHERE CLIENTE_ID = FN_MINHA_EMPRESA()
+WITH CHECK OPTION;
+
+/* Catálogo para o portal (sem custo) */
+GRANT SELECT ON V_CATALOGO TO ROLE R_PORTAL_CLIENTE;
+/* (c) Privilégios SOMENTE na view */
+GRANT SELECT, INSERT ON V_MEUS_PEDIDOS TO ROLE R_PORTAL_CLIENTE;
+GRANT EXECUTE ON FUNCTION FN_MINHA_EMPRESA TO ROLE R_PORTAL_CLIENTE;
+
+/* (d) Mascaramento de dados pessoais para o analista de BI */
+CREATE VIEW V_CONTATOS_MASCARADOS (EMPRESA, NOME, EMAIL, CPF) AS
+  SELECT E.RAZAO_SOCIAL,
+         C.NOME,
+         LEFT(C.EMAIL, 2) || '*****' || SUBSTRING(C.EMAIL FROM POSITION('@' IN C.EMAIL)),
+         '***.' || SUBSTRING(C.CPF FROM 4 FOR 3) || '.***-**'
+  FROM CONTATOS C JOIN EMPRESAS E ON E.ID = C.EMPRESA_ID;
+
+/* Visão agregada para BI: totais sem expor pedidos individuais */
+CREATE VIEW V_VENDAS_POR_FORNECEDOR (FORNECEDOR, QTD_PEDIDOS, TOTAL) AS
+  SELECT E.RAZAO_SOCIAL, COUNT(*), SUM(P.VALOR_TOTAL)
+  FROM PEDIDOS P JOIN EMPRESAS E ON E.ID = P.FORNECEDOR_ID
+  GROUP BY E.RAZAO_SOCIAL;
+
+GRANT SELECT ON V_CONTATOS_MASCARADOS   TO ROLE R_ANALISTA;
+GRANT SELECT ON V_VENDAS_POR_FORNECEDOR TO ROLE R_ANALISTA;
+COMMIT;
+
+/* SYSDBA enxerga tudo (comparação) */
+SELECT ID, CLIENTE_ID, STATUS, VALOR_TOTAL FROM PEDIDOS ORDER BY ID;
+
+          ID   CLIENTE_ID STATUS                 VALOR_TOTAL 
+============ ============ ============ ===================== 
+           1            1 APROVADO                   1500.00 
+           2            1 APROVADO                    640.00 
+           3            2 FATURADO                   2550.00 
+           4            2 ENTREGUE                    960.00 
+           5            1 ABERTO                      300.00 
+

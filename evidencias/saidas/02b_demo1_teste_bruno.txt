@@ -1,0 +1,44 @@
+-- ====================================================================
+-- Saída real: isql -user BRUNO_VENDAS  localhost:/var/lib/firebird/data/portal_b2b.fdb -i /scripts/02b_demo1_teste_bruno.sql
+-- Firebird LI-V5.0.4.1812 | executado em 06/12/2026 22:27:33
+-- ====================================================================
+
+-- Quem sou eu? Qual role está ativa? O canal está criptografado?
+SELECT CURRENT_USER AS USUARIO, CURRENT_ROLE AS ROLE_ATIVA,
+       RDB$ROLE_IN_USE('R_VENDEDOR') AS TEM_R_VENDEDOR,
+       RDB$GET_CONTEXT('SYSTEM','WIRE_ENCRYPTED') AS CANAL_CRIPTO
+FROM RDB$DATABASE;
+
+USUARIO                                                         ROLE_ATIVA                                                      TEM_R_VENDEDOR CANAL_CRIPTO                                                                                                                                                                                                                                                    
+=============================================================== =============================================================== ============== =============================================================================================================================================================================================================================================================== 
+BRUNO_VENDAS                                                    NONE                                                            <true>         TRUE                                                                                                                                                                                                                                                            
+
+
+-- [PERMITIDO] Ler o catálogo (view sem a coluna CUSTO)
+SELECT SKU, DESCRICAO, PRECO_VENDA, ESTOQUE FROM V_CATALOGO;
+
+SKU                  DESCRICAO                                                                                                                          PRECO_VENDA      ESTOQUE 
+==================== ======================================================================================================================== ===================== ============ 
+ACM-001              Arroz Tipo 1 5kg (fardo 6un)                                                                                                            150.00          500 
+ACM-002              Feijao Carioca 1kg (fardo 10un)                                                                                                          85.00          300 
+DLT-001              Agua Mineral 500ml (cx 24un)                                                                                                             32.00          900 
+DLT-002              Refrigerante 2L (cx 6un)                                                                                                                 48.00          400 
+
+
+-- [PERMITIDO] Criar um pedido
+INSERT INTO PEDIDOS (CLIENTE_ID, FORNECEDOR_ID, VALOR_TOTAL) VALUES (1, 3, 300.00);
+
+-- [PERMITIDO] Alterar a coluna STATUS (privilégio de coluna)
+UPDATE PEDIDOS SET STATUS = 'APROVADO' WHERE ID = 2;
+
+SELECT ID, CLIENTE_ID, STATUS, VALOR_TOTAL, CRIADO_POR FROM PEDIDOS ORDER BY ID;
+
+          ID   CLIENTE_ID STATUS                 VALOR_TOTAL CRIADO_POR                                                      
+============ ============ ============ ===================== =============================================================== 
+           1            1 APROVADO                   1500.00 SYSDBA                                                          
+           2            1 APROVADO                    640.00 SYSDBA                                                          
+           3            2 FATURADO                   2550.00 SYSDBA                                                          
+           4            2 ENTREGUE                    960.00 SYSDBA                                                          
+           5            1 ABERTO                      300.00 BRUNO_VENDAS                                                    
+
+COMMIT;

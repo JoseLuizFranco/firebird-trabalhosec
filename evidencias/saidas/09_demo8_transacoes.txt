@@ -1,0 +1,111 @@
+-- ====================================================================
+-- Saída real: isql -user SYSDBA  localhost:/var/lib/firebird/data/portal_b2b.fdb -i /scripts/09_demo8_transacoes.sql
+-- Firebird LI-V5.0.4.1812 | executado em 06/12/2026 22:28:14
+-- ====================================================================
+
+/* ---------- ATOMICIDADE: um bloco PSQL é uma unidade indivisível ----------
+   Pedido com 2 itens; o 2º item estoura o estoque (CHECK ESTOQUE >= 0).
+   Resultado esperado: NADA é gravado (nem o pedido, nem o 1º item, nem a baixa). */
+SELECT SKU, ESTOQUE FROM PRODUTOS WHERE SKU IN ('ACM-002','DLT-002');
+
+SKU                       ESTOQUE 
+==================== ============ 
+ACM-002                       300 
+DLT-002                       400 
+
+SELECT GEN_ID(SEQ_PEDIDOS, 0) AS ULTIMO_PEDIDO, (SELECT COUNT(*) FROM PEDIDOS) AS QTD_PEDIDOS FROM RDB$DATABASE;
+
+        ULTIMO_PEDIDO           QTD_PEDIDOS 
+===================== ===================== 
+                    7                     6 
+
+
+SET TERM ^ ;
+EXECUTE BLOCK AS
+  DECLARE PID INTEGER;
+BEGIN
+  INSERT INTO PEDIDOS (CLIENTE_ID, FORNECEDOR_ID, VALOR_TOTAL) VALUES (1, 3, 9999.00)
+    RETURNING ID INTO :PID;
+  INSERT INTO ITENS_PEDIDO VALUES (:PID, 2, 10, 85.00);
+  UPDATE PRODUTOS SET ESTOQUE = ESTOQUE - 10 WHERE ID = 2;       -- ok
+  INSERT INTO ITENS_PEDIDO VALUES (:PID, 4, 100000, 48.00);
+  UPDATE PRODUTOS SET ESTOQUE = ESTOQUE - 100000 WHERE ID = 4;   -- viola CHECK
+END^
+Statement failed, SQLSTATE = 23000
+Operation violates CHECK constraint INTEG_20 on view or table PRODUTOS
+-At trigger 'CHECK_4'
+At block line: 9, col: 3
+After line 13 in file /scripts/09_demo8_transacoes.sql
+SET TERM ; ^
+COMMIT;
+
+-- Nada mudou: estoque intacto e nenhum pedido novo (a sequence avança - não é transacional)
+SELECT SKU, ESTOQUE FROM PRODUTOS WHERE SKU IN ('ACM-002','DLT-002');
+
+SKU                       ESTOQUE 
+==================== ============ 
+ACM-002                       300 
+DLT-002                       400 
+
+SELECT GEN_ID(SEQ_PEDIDOS, 0) AS ULTIMO_PEDIDO, (SELECT COUNT(*) FROM PEDIDOS) AS QTD_PEDIDOS FROM RDB$DATABASE;
+
+        ULTIMO_PEDIDO           QTD_PEDIDOS 
+===================== ===================== 
+                    8                     6 
+
+
+/* ---------- SAVEPOINT: desfazer parte da transação ---------- */
+UPDATE PRODUTOS SET ESTOQUE = ESTOQUE + 1 WHERE SKU = 'ACM-002';
+SAVEPOINT SP1;
+UPDATE PRODUTOS SET ESTOQUE = 0 WHERE SKU = 'ACM-002';     -- engano!
+ROLLBACK TO SAVEPOINT SP1;
+SELECT SKU, ESTOQUE FROM PRODUTOS WHERE SKU = 'ACM-002';
+
+SKU                       ESTOQUE 
+==================== ============ 
+ACM-002                       301 
+
+ROLLBACK;
+
+/* ---------- CONSISTÊNCIA: regras declarativas rejeitam dados inválidos ---------- */
+INSERT INTO EMPRESAS (CNPJ, RAZAO_SOCIAL, TIPO) VALUES ('12ABC', 'CNPJ invalido', 'C');
+Statement failed, SQLSTATE = 23000
+validation error for column "EMPRESAS"."CNPJ", value "12ABC         "
+After line 37 in file /scripts/09_demo8_transacoes.sql
+INSERT INTO PEDIDOS (CLIENTE_ID, FORNECEDOR_ID, VALOR_TOTAL) VALUES (999, 3, 10);
+Statement failed, SQLSTATE = 23000
+violation of FOREIGN KEY constraint "INTEG_24" on table "PEDIDOS"
+-Foreign key reference target does not exist
+-Problematic key value is ("CLIENTE_ID" = 999)
+After line 40 in file /scripts/09_demo8_transacoes.sql
+UPDATE PEDIDOS SET STATUS = 'PAGO??' WHERE ID = 1;
+Statement failed, SQLSTATE = 23000
+validation error for column "PEDIDOS"."STATUS", value "PAGO??"
+After line 41 in file /scripts/09_demo8_transacoes.sql
+ROLLBACK;
+
+/* ---------- DURABILIDADE: Forced Writes (gravação síncrona em disco) ---------- */
+SET LIST ON;
+SELECT MON$FORCED_WRITES AS FORCED_WRITES, MON$PAGE_SIZE AS PAGE_SIZE,
+       MON$ODS_MAJOR || '.' || MON$ODS_MINOR AS ODS, MON$OLDEST_TRANSACTION AS OIT,
+       MON$OLDEST_ACTIVE AS OAT, MON$NEXT_TRANSACTION AS PROXIMA_TX
+FROM MON$DATABASE;
+
+FORCED_WRITES                   1
+PAGE_SIZE                       16384
+ODS                             13.1
+OIT                             182
+OAT                             183
+PROXIMA_TX                      276
+
+
+
+/* ---------- Isolamento da transação corrente ---------- */
+SELECT RDB$GET_CONTEXT('SYSTEM','ISOLATION_LEVEL') AS ISOLAMENTO_ATUAL,
+       RDB$GET_CONTEXT('SYSTEM','LOCK_TIMEOUT') AS LOCK_TIMEOUT
+FROM RDB$DATABASE;
+
+ISOLAMENTO_ATUAL                SNAPSHOT
+LOCK_TIMEOUT                    -1
+
+

@@ -1,0 +1,10 @@
+# Arquivos gerados em tempo de execução pelo docker compose (recriados pelo run_all.sh)
+ambiente/data/*
+ambiente/backup/*
+ambiente/logs/*
+!ambiente/data/.gitkeep
+!ambiente/backup/.gitkeep
+!ambiente/logs/.gitkeep
+# lock files do Office/LibreOffice
+.~lock.*
+~$*

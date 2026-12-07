@@ -1,0 +1,28 @@
+1) Estado inicial
+
+              PEDIDOS ESTOQUE_ACM001 
+===================== ============== 
+                    6            500 
+
+2) Sessão em segundo plano: INSERT de 1000 pedidos + baixa de estoque, SEM COMMIT
+
+    TRANSACOES_ATIVAS 
+===================== 
+                    1 
+
+3) SIMULANDO QUEDA DE ENERGIA: kill -9 no servidor (docker kill)
+   servidor morto em 22:28:18
+   servidor reiniciado em 22:28:20
+4) Estado após o reinício - a transação não confirmada desapareceu
+
+              PEDIDOS ESTOQUE_ACM001 
+===================== ============== 
+                    6            500 
+
+5) Verificação de integridade física do banco (gfix -validate -full)
+   validação concluída sem erros
+	setsockopt: error setting IPV6_V6ONLY to 0
+	Database: /var/lib/firebird/data/portal_b2b.fdb
+	Validation started
+	Database: /var/lib/firebird/data/portal_b2b.fdb
+	Validation finished: 0 errors, 0 warnings, 0 fixed

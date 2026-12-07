@@ -1,0 +1,22 @@
+PARTE 1 - REVOKE com sessão ativa
+----------------------------------------------------------------------
+1) Carlos conectou e recebeu SELECT em CONTATOS:
+   [sessão antiga] OK -> (4,)
+2) SYSDBA executou REVOKE SELECT ON CONTATOS FROM CARLOS_ANALISTA (COMMIT)
+   [sessão antiga] OK -> (4,)
+   [sessão NOVA ] NEGADO -> no permission for SELECT access to TABLE CONTATOS
+   => privilégios ficam em CACHE na conexão; o REVOKE só vale para novas conexões.
+3) Mitigação: o administrador encerra as sessões do usuário via MON$ATTACHMENTS
+   [sessão antiga] NEGADO -> connection shutdown
+
+PARTE 2 - WITH GRANT OPTION e revogação em cascata
+----------------------------------------------------------------------
+1) SYSDBA -> ANA (WITH GRANT OPTION) -> ANA concedeu a BRUNO
+   usuario=ANA_GERENTE    concedido_por=SYSDBA       grant_option=1
+   usuario=BRUNO_VENDAS   concedido_por=ANA_GERENTE  grant_option=0
+   [Bruno antes] OK -> (2,)
+2) SYSDBA revogou o privilégio da ANA
+   privilégios restantes: nenhum -> o REVOKE foi propagado em CASCATA para quem recebeu da Ana
+   [Bruno depois] NEGADO -> no permission for SELECT access to TABLE V_VENDAS_POR_FORNECEDOR
+3) (Conferência) REVOKE ... GRANTED BY ANA_GERENTE - nada mais a remover, apenas aviso
+   [Bruno final] NEGADO -> no permission for SELECT access to TABLE V_VENDAS_POR_FORNECEDOR

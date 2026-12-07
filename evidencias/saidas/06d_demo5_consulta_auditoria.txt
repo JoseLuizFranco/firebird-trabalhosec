@@ -1,0 +1,69 @@
+-- ====================================================================
+-- Saída real: isql -user DIANA_AUDITORA -role R_AUDITOR localhost:/var/lib/firebird/data/portal_b2b.fdb -i /scripts/06d_demo5_consulta_auditoria.sql
+-- Firebird LI-V5.0.4.1812 | executado em 06/12/2026 22:28:02
+-- ====================================================================
+SELECT CURRENT_USER AS USUARIO, CURRENT_ROLE AS ROLE_ATIVA FROM RDB$DATABASE;
+
+USUARIO                                                         ROLE_ATIVA                                                      
+=============================================================== =============================================================== 
+DIANA_AUDITORA                                                  R_AUDITOR                                                       
+
+
+-- Quem alterou o quê? (trilha de auditoria lógica)
+SELECT CAST(ID AS INTEGER) AS ID, CAST(DATA_HORA AS TIME) AS HORA, CAST(LEFT(USUARIO, 14) AS VARCHAR(14)) AS USUARIO,
+       CAST(LEFT(IP, 16) AS VARCHAR(16)) AS IP, CAST(LEFT(OBJETO, 18) AS VARCHAR(18)) AS OBJETO,
+       CAST(LEFT(OPERACAO, 18) AS VARCHAR(18)) AS OPERACAO, CAST(LEFT(CHAVE, 8) AS VARCHAR(8)) AS CHAVE,
+       CAST(LEFT(REPLACE(DETALHE, ASCII_CHAR(10), ' '), 55) AS VARCHAR(55)) AS DETALHE
+FROM AUDITORIA_LOG ORDER BY ID;
+
+          ID          HORA USUARIO        IP               OBJETO             OPERACAO           CHAVE    DETALHE                                                 
+============ ============= ============== ================ ================== ================== ======== ======================================================= 
+           1 22:27:59.7230 SYSDBA         127.0.0.1/38882  TRG_ON_CONNECT     DDL CREATE TRIGGER <null>   CREATE TRIGGER TRG_ON_CONNECT ACTIVE ON CONNECT POSITIO 
+           2 22:27:59.7320 SYSDBA         127.0.0.1/38882  IDX_PEDIDOS_STATUS DDL CREATE INDEX   <null>   CREATE INDEX IDX_PEDIDOS_STATUS ON PEDIDOS (STATUS)     
+           3 22:27:59.8780 ANA_GERENTE    127.0.0.1/38890  PRODUTOS           UPDATE             ACM-001  preco: 150.00 -> 165.00 | custo: 98.00 -> 101.00        
+           4 22:27:59.8790 ANA_GERENTE    127.0.0.1/38890  PEDIDOS            UPDATE             1        valor: 1500.00 -> 900.00 | status: APROVADO -> APROVADO 
+           5 22:27:59.8790 ANA_GERENTE    127.0.0.1/38890  PEDIDOS            UPDATE             2        valor: 640.00 -> 640.00 | status: APROVADO -> CANCELADO 
+           6 22:27:59.8800 ANA_GERENTE    127.0.0.1/38890  PEDIDOS            DELETE             2        excluido: valor=640.00 status=CANCELADO                 
+
+
+-- Quem conectou, de onde, com qual autenticação/criptografia, e quem foi BLOQUEADO?
+SELECT CAST(ID AS INTEGER) AS ID, CAST(DATA_HORA AS TIME) AS HORA, CAST(USUARIO AS VARCHAR(16)) AS USUARIO,
+       CAST(IP AS VARCHAR(16)) AS IP, CAST(AUTENTICACAO AS VARCHAR(8)) AS AUTH,
+       CAST(CANAL_CRIPTO AS VARCHAR(10)) AS CRIPTO, RESULTADO
+FROM LOG_CONEXOES ORDER BY ID;
+
+          ID          HORA USUARIO          IP               AUTH     CRIPTO     RESULTADO            
+============ ============= ================ ================ ======== ========== ==================== 
+           1 22:27:59.8740 ANA_GERENTE      127.0.0.1/38890  Srp256   ChaCha64   PERMITIDO            
+           2 22:27:59.9860 INTRUSO          127.0.0.1/47554  Srp256   ChaCha64   BLOQUEADO            
+           3 22:28:00.0930 BRUNO_VENDAS     127.0.0.1/47566  Srp256   ChaCha64   PERMITIDO            
+           4 22:28:02.1650 DIANA_AUDITORA   127.0.0.1/47582  Srp256   ChaCha64   PERMITIDO            
+
+
+-- Tentativas bloqueadas (indício de acesso indevido)
+SELECT USUARIO, COUNT(*) AS TENTATIVAS FROM LOG_CONEXOES
+ WHERE RESULTADO = 'BLOQUEADO' GROUP BY USUARIO;
+
+USUARIO                                                                    TENTATIVAS 
+=============================================================== ===================== 
+INTRUSO                                                                             1 
+
+
+-- Monitoramento em tempo real (privilégio de sistema MONITOR_ANY_ATTACHMENT)
+SELECT MON$ATTACHMENT_ID AS ID, CAST(MON$USER AS VARCHAR(16)) AS USUARIO,
+       CAST(MON$ROLE AS VARCHAR(12)) AS ROLE_, CAST(MON$REMOTE_ADDRESS AS VARCHAR(18)) AS ENDERECO,
+       CAST(MON$AUTH_METHOD AS VARCHAR(8)) AS AUTH, MON$WIRE_ENCRYPTED AS CRIPTO
+FROM MON$ATTACHMENTS WHERE MON$SYSTEM_FLAG = 0;
+
+                   ID USUARIO          ROLE_        ENDERECO           AUTH      CRIPTO 
+===================== ================ ============ ================== ======== ======= 
+                   49 BRUNO_VENDAS     NONE         127.0.0.1/47566    Srp256   <true>  
+                   52 DIANA_AUDITORA   R_AUDITOR    127.0.0.1/47582    Srp256   <true>  
+
+
+-- [NEGADO] mesmo a auditora não altera o log
+DELETE FROM AUDITORIA_LOG WHERE ID = 1;
+Statement failed, SQLSTATE = 28000
+no permission for DELETE access to TABLE AUDITORIA_LOG
+-Effective user is DIANA_AUDITORA
+After line 28 in file /scripts/06d_demo5_consulta_auditoria.sql

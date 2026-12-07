@@ -1,0 +1,14 @@
+-- INTRUSO (nenhum GRANT neste banco) tenta conectar e ler dados
+
+CONECTADO_COMO                                                  BANCO                                                                                                                                                                                                                                                           
+=============================================================== =============================================================================================================================================================================================================================================================== 
+INTRUSO                                                         /var/lib/firebird/data/portal_b2b.fdb                                                                                                                                                                                                                           
+
+Statement failed, SQLSTATE = 28000
+no permission for SELECT access to TABLE EMPRESAS
+-Effective user is INTRUSO
+
+TABELAS_DE_SISTEMA_VISIVEIS 
+=========================== 
+                         63 
+

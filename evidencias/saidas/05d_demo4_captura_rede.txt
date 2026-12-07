@@ -1,0 +1,19 @@
+======================================================================
+ Servidor com WireCrypt = Disabled
+======================================================================
+Pacotes capturados: 35
+Procurando o segredo em texto claro no tráfego...
+>>> VAZOU! Trecho do pacote capturado:
+    CPF 123.456.789-09 Cartao 4111-1111-1111-1111......B...d..
+    comando SQL visível: SELECT DADO FROM T
+
+======================================================================
+ Servidor com WireCrypt = Required
+======================================================================
+Pacotes capturados: 38
+Procurando o segredo em texto claro no tráfego...
+>>> Nada legível: o conteúdo trafegou cifrado (ChaCha/Arc4).
+    Amostra do payload capturado:
+    E....S@.@.1............d......u....@X......
+    .2.H..
+

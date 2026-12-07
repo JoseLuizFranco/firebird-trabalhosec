@@ -1,0 +1,105 @@
+-- ====================================================================
+-- Saída real: isql -user BRUNO_VENDAS  localhost:/var/lib/firebird/data/portal_b2b.fdb -i /scripts/07b_demo6_procedures_teste.sql
+-- Firebird LI-V5.0.4.1812 | executado em 06/12/2026 22:28:04
+-- ====================================================================
+
+-- [NEGADO] Atualização direta da tabela (o Firebird checa primeiro o SELECT exigido pelo WHERE/expressão)
+UPDATE PRODUTOS SET PRECO_VENDA = 999 WHERE SKU = 'DLT-001';
+Statement failed, SQLSTATE = 28000
+no permission for SELECT access to TABLE PRODUTOS
+-Effective user is BRUNO_VENDAS
+After line 4 in file /scripts/07b_demo6_procedures_teste.sql
+
+-- [PERMITIDO] via procedure DEFINER, dentro da regra (5%)
+EXECUTE PROCEDURE SP_REAJUSTE_DEFINER ('DLT-001', 5);
+SELECT SKU, PRECO_VENDA FROM V_CATALOGO WHERE SKU = 'DLT-001';
+
+SKU                            PRECO_VENDA 
+==================== ===================== 
+DLT-001                              33.60 
+
+
+-- [NEGADO pela REGRA] mesmo via DEFINER, a regra de negócio limita o abuso (50%)
+EXECUTE PROCEDURE SP_REAJUSTE_DEFINER ('DLT-001', 50);
+Statement failed, SQLSTATE = HY000
+exception 5
+-E_REAJUSTE_INVALIDO
+-Reajuste fora da politica (permitido: 0% a 10%)
+-At procedure 'SP_REAJUSTE_DEFINER' line: 5, col: 51
+After line 11 in file /scripts/07b_demo6_procedures_teste.sql
+
+-- [NEGADO] via procedure INVOKER: roda com os privilégios do Bruno, que não tem UPDATE
+EXECUTE PROCEDURE SP_REAJUSTE_INVOKER ('DLT-001', 5);
+Statement failed, SQLSTATE = 28000
+no permission for SELECT access to TABLE PRODUTOS
+-Effective user is BRUNO_VENDAS
+After line 14 in file /scripts/07b_demo6_procedures_teste.sql
+COMMIT;
+
+-- ===================== SQL INJECTION =====================
+-- Uso normal da busca
+SELECT * FROM SP_BUSCA_VULNERAVEL('ACM-001');
+
+SKU                  DESCRICAO                                                                                                                                                                                                                PRECO 
+==================== ======================================================================================================================================================================================================== ===================== 
+ACM-001              Arroz Tipo 1 5kg (fardo 6un)                                                                                                                                                                                            165.00 
+
+
+-- ATAQUE 1: tautologia - lista TODO o catálogo
+SELECT * FROM SP_BUSCA_VULNERAVEL('x'' OR ''1''=''1');
+
+SKU                  DESCRICAO                                                                                                                                                                                                                PRECO 
+==================== ======================================================================================================================================================================================================== ===================== 
+ACM-001              Arroz Tipo 1 5kg (fardo 6un)                                                                                                                                                                                            165.00 
+ACM-002              Feijao Carioca 1kg (fardo 10un)                                                                                                                                                                                          85.00 
+DLT-001              Agua Mineral 500ml (cx 24un)                                                                                                                                                                                             33.60 
+DLT-002              Refrigerante 2L (cx 6un)                                                                                                                                                                                                 48.00 
+
+
+-- ATAQUE 2: UNION - extrai a coluna CONFIDENCIAL CUSTO (Bruno não tem acesso a ela!)
+SELECT * FROM SP_BUSCA_VULNERAVEL('x'' UNION SELECT SKU, ''CUSTO SIGILOSO: '' || CUSTO, CUSTO FROM PRODUTOS --');
+
+SKU                  DESCRICAO                                                                                                                                                                                                                PRECO 
+==================== ======================================================================================================================================================================================================== ===================== 
+ACM-001              CUSTO SIGILOSO: 101.00                                                                                                                                                                                                  101.00 
+ACM-002              CUSTO SIGILOSO: 51.00                                                                                                                                                                                                    51.00 
+DLT-001              CUSTO SIGILOSO: 14.50                                                                                                                                                                                                    14.50 
+DLT-002              CUSTO SIGILOSO: 27.00                                                                                                                                                                                                    27.00 
+
+
+-- ATAQUE 3: UNION - extrai CPF e e-mail de CONTATOS (dados pessoais - LGPD!)
+SELECT * FROM SP_BUSCA_VULNERAVEL('x'' UNION SELECT CPF, NOME || '' <'' || EMAIL || ''>'', 0 FROM CONTATOS --');
+
+SKU                  DESCRICAO                                                                                                                                                                                                                PRECO 
+==================== ======================================================================================================================================================================================================== ===================== 
+12345678901          Mariana Souza <mariana@alfa.com.br>                                                                                                                                                                                       0.00 
+23456789012          Rafael Lima <rafael@beta.com.br>                                                                                                                                                                                          0.00 
+34567890123          Joana Prado <joana@acme.ind.br>                                                                                                                                                                                           0.00 
+45678901234          Pedro Alves <pedro@delta.com.br>                                                                                                                                                                                          0.00 
+
+
+-- Mesmos ataques contra a versão PARAMETRIZADA: nenhuma linha retorna
+-- (ou erro de TIPO/TAMANHO: a entrada é tratada como DADO, nunca como SQL)
+SELECT * FROM SP_BUSCA_SEGURA('ACM-001');
+
+SKU                  DESCRICAO                                                                                                                                                                                                                PRECO 
+==================== ======================================================================================================================================================================================================== ===================== 
+ACM-001              Arroz Tipo 1 5kg (fardo 6un)                                                                                                                                                                                            165.00 
+
+SELECT * FROM SP_BUSCA_SEGURA('x'' OR ''1''=''1');
+SELECT * FROM SP_BUSCA_SEGURA('x'' UNION SELECT CPF, NOME || '' <'' || EMAIL || ''>'', 0 FROM CONTATOS --');
+
+SKU                  DESCRICAO                                                                                                                                                                                                                PRECO 
+==================== ======================================================================================================================================================================================================== ===================== 
+Statement failed, SQLSTATE = 22001
+arithmetic exception, numeric overflow, or string truncation
+-string right truncation
+-expected length 20, actual 69
+-At procedure 'SP_BUSCA_SEGURA' line: 6, col: 3
+After line 36 in file /scripts/07b_demo6_procedures_teste.sql
+SELECT 'fim - a versao parametrizada tratou a entrada apenas como DADO' AS RESULTADO FROM RDB$DATABASE;
+
+RESULTADO                                                      
+============================================================== 
+fim - a versao parametrizada tratou a entrada apenas como DADO 
+

@@ -1,0 +1,33 @@
+-- ====================================================================
+-- Saída real: isql -user BRUNO_VENDAS  localhost:/var/lib/firebird/data/portal_b2b.fdb -i /scripts/05b_demo4_cripto_teste.sql
+-- Firebird LI-V5.0.4.1812 | executado em 06/12/2026 22:27:35
+-- ====================================================================
+SELECT CURRENT_USER AS USUARIO, RDB$ROLE_IN_USE('R_FINANCEIRO') AS TEM_FINANCEIRO,
+       RDB$GET_CONTEXT('SYSTEM','WIRE_CRYPT_PLUGIN') AS CRIPTO_CANAL FROM RDB$DATABASE;
+
+USUARIO                                                         TEM_FINANCEIRO CRIPTO_CANAL                                                                                                                                                                                                                                                    
+=============================================================== ============== =============================================================================================================================================================================================================================================================== 
+BRUNO_VENDAS                                                    <false>        ChaCha64                                                                                                                                                                                                                                                        
+
+
+-- A aplicação informa a chave para a sessão
+SELECT RDB$SET_CONTEXT('USER_SESSION','CHAVE_AES','K9#vT2!qLm8@Zr4$Wx7^Pb1&Hc6*Nd3?') AS OK FROM RDB$DATABASE;
+
+          OK 
+============ 
+           0 
+
+
+-- Leitura direta da tabela (ninguém além do dono tem SELECT)
+SELECT EMPRESA_ID, CONTA_CIFRADA FROM DADOS_BANCARIOS;
+Statement failed, SQLSTATE = 28000
+no permission for SELECT access to TABLE DADOS_BANCARIOS
+-Effective user is BRUNO_VENDAS
+After line 10 in file /scripts/05b_demo4_cripto_teste.sql
+
+-- Leitura pela função controlada (somente R_FINANCEIRO)
+SELECT FN_LER_CONTA(3) AS CONTA_ACME, FN_LER_CONTA(4) AS CONTA_DELTA FROM RDB$DATABASE;
+Statement failed, SQLSTATE = 28000
+no permission for EXECUTE access to FUNCTION FN_LER_CONTA
+-Effective user is BRUNO_VENDAS
+After line 13 in file /scripts/05b_demo4_cripto_teste.sql

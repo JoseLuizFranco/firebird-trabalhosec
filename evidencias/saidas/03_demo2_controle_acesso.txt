@@ -1,0 +1,82 @@
+-- ====================================================================
+-- Saída real: isql -user BRUNO_VENDAS  localhost:/var/lib/firebird/data/portal_b2b.fdb -i /scripts/03_demo2_controle_acesso.sql
+-- Firebird LI-V5.0.4.1812 | executado em 06/12/2026 22:27:34
+-- ====================================================================
+
+-- [NEGADO] Excluir pedidos: R_VENDEDOR não possui DELETE em PEDIDOS
+DELETE FROM PEDIDOS WHERE ID = 1;
+Statement failed, SQLSTATE = 28000
+no permission for DELETE access to TABLE PEDIDOS
+-Effective user is BRUNO_VENDAS
+After line 8 in file /scripts/03_demo2_controle_acesso.sql
+
+-- [NEGADO] Alterar o VALOR do pedido: só há UPDATE na coluna STATUS
+UPDATE PEDIDOS SET VALOR_TOTAL = 1.00 WHERE ID = 1;
+Statement failed, SQLSTATE = 28000
+no permission for UPDATE access to COLUMN PEDIDOS.VALOR_TOTAL
+-Effective user is BRUNO_VENDAS
+After line 11 in file /scripts/03_demo2_controle_acesso.sql
+
+-- [NEGADO] Ler a tabela base PRODUTOS (que contém o CUSTO confidencial)
+SELECT SKU, CUSTO FROM PRODUTOS;
+Statement failed, SQLSTATE = 28000
+no permission for SELECT access to TABLE PRODUTOS
+-Effective user is BRUNO_VENDAS
+After line 14 in file /scripts/03_demo2_controle_acesso.sql
+
+-- [NEGADO] Ler dados bancários e dados pessoais (CPF)
+SELECT * FROM DADOS_BANCARIOS;
+Statement failed, SQLSTATE = 28000
+no permission for SELECT access to TABLE DADOS_BANCARIOS
+-Effective user is BRUNO_VENDAS
+After line 17 in file /scripts/03_demo2_controle_acesso.sql
+SELECT NOME, CPF FROM CONTATOS;
+Statement failed, SQLSTATE = 28000
+no permission for SELECT access to TABLE CONTATOS
+-Effective user is BRUNO_VENDAS
+After line 20 in file /scripts/03_demo2_controle_acesso.sql
+
+-- [NEGADO] DDL: criar ou apagar objetos (sem privilégio de metadados)
+CREATE TABLE HACK (X INTEGER);
+Statement failed, SQLSTATE = 42000
+unsuccessful metadata update
+-CREATE TABLE HACK failed
+-No permission for CREATE TABLE operation
+After line 21 in file /scripts/03_demo2_controle_acesso.sql
+DROP TABLE PEDIDOS;
+Statement failed, SQLSTATE = 28000
+unsuccessful metadata update
+-DROP TABLE PEDIDOS failed
+-no permission for DROP access to TABLE PEDIDOS
+-Effective user is BRUNO_VENDAS
+After line 24 in file /scripts/03_demo2_controle_acesso.sql
+
+-- [NEGADO] Escalada de privilégio: conceder a si mesmo (sem WITH GRANT OPTION)
+GRANT DELETE ON PEDIDOS TO USER BRUNO_VENDAS;
+Statement failed, SQLSTATE = 42000
+unsuccessful metadata update
+-GRANT failed
+-no DELETE privilege with grant option on table/view PEDIDOS
+After line 25 in file /scripts/03_demo2_controle_acesso.sql
+
+-- [NEGADO] Ativar uma role que não lhe foi concedida
+SET ROLE R_GERENTE;
+Statement failed, SQLSTATE = 0P000
+Role R_GERENTE is invalid or unavailable
+After line 28 in file /scripts/03_demo2_controle_acesso.sql
+
+-- [NEGADO] Gerenciar usuários (não é administrador)
+CREATE USER HACKER PASSWORD 'x';
+Statement failed, SQLSTATE = 28000
+add record error
+-no permission for INSERT access to TABLE PLG$SRP_VIEW
+-Effective user is BRUNO_VENDAS
+After line 31 in file /scripts/03_demo2_controle_acesso.sql
+
+ROLLBACK;
+SELECT 'fim da demo 2 - todos os acessos indevidos foram bloqueados' AS RESULTADO FROM RDB$DATABASE;
+
+RESULTADO                                                   
+=========================================================== 
+fim da demo 2 - todos os acessos indevidos foram bloqueados 
+

@@ -1,0 +1,48 @@
+-- ====================================================================
+-- Saída real: isql -user CARLOS_ANALISTA  localhost:/var/lib/firebird/data/portal_b2b.fdb -i /scripts/04d_demo3_mascaramento.sql
+-- Firebird LI-V5.0.4.1812 | executado em 06/12/2026 22:27:34
+-- ====================================================================
+
+-- [PERMITIDO] dados pessoais MASCARADOS
+SELECT * FROM V_CONTATOS_MASCARADOS;
+
+EMPRESA                                                                                                                  NOME                                                                             EMAIL                                                                                                                                                                                                                                                 CPF            
+======================================================================================================================== ================================================================================ ===================================================================================================================================================================================================================================================== ============== 
+Alfa Supermercados Ltda                                                                                                  Mariana Souza                                                                    ma*****@alfa.com.br                                                                                                                                                                                                                                   ***.456.***-** 
+Beta Atacadista S.A.                                                                                                     Rafael Lima                                                                      ra*****@beta.com.br                                                                                                                                                                                                                                   ***.567.***-** 
+ACME Industria de Alimentos                                                                                              Joana Prado                                                                      jo*****@acme.ind.br                                                                                                                                                                                                                                   ***.678.***-** 
+Delta Bebidas Ltda                                                                                                       Pedro Alves                                                                      pe*****@delta.com.br                                                                                                                                                                                                                                  ***.789.***-** 
+
+
+-- [PERMITIDO] dados agregados
+SELECT * FROM V_VENDAS_POR_FORNECEDOR;
+
+FORNECEDOR                                                                                                                         QTD_PEDIDOS                                         TOTAL 
+======================================================================================================================== ===================== ============================================= 
+ACME Industria de Alimentos                                                                                                                  3                                       4350.00 
+Delta Bebidas Ltda                                                                                                                           4                                       1840.00 
+
+
+-- [NEGADO] dados pessoais em claro
+SELECT NOME, CPF, EMAIL FROM CONTATOS;
+Statement failed, SQLSTATE = 28000
+no permission for SELECT access to TABLE CONTATOS
+-Effective user is CARLOS_ANALISTA
+After line 11 in file /scripts/04d_demo3_mascaramento.sql
+
+-- [NEGADO] coluna CUSTO (só existe na tabela base PRODUTOS)
+SELECT SKU, CUSTO FROM PRODUTOS;
+Statement failed, SQLSTATE = 28000
+no permission for SELECT access to TABLE PRODUTOS
+-Effective user is CARLOS_ANALISTA
+After line 14 in file /scripts/04d_demo3_mascaramento.sql
+
+-- [ERRO] a view do catálogo simplesmente não possui a coluna CUSTO
+SELECT SKU, CUSTO FROM V_CATALOGO;
+Statement failed, SQLSTATE = 42S22
+Dynamic SQL Error
+-SQL error code = -206
+-Column unknown
+-CUSTO
+-At line 1, column 13
+At line 18 in file /scripts/04d_demo3_mascaramento.sql

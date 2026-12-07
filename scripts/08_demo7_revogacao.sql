@@ -1,0 +1,31 @@
+/* =====================================================================
+   GRUPO 5 - FIREBIRD 5.0 | DEMO 7 - Revogação de privilégios (REVOKE)
+   Executar como SYSDBA.
+   ===================================================================== */
+SET ECHO ON;
+
+-- ANTES: privilégios do papel R_VENDEDOR
+SELECT CAST(TRIM(RDB$RELATION_NAME) AS VARCHAR(20)) AS OBJETO,
+       CAST(COALESCE(TRIM(RDB$FIELD_NAME),'(todas)') AS VARCHAR(10)) AS COLUNA,
+       CAST(LIST(TRIM(RDB$PRIVILEGE), '') AS VARCHAR(10)) AS PRIVS
+FROM RDB$USER_PRIVILEGES WHERE RDB$USER = 'R_VENDEDOR' GROUP BY 1,2 ORDER BY 1,2;
+
+-- 1) Retira a criação de pedidos e a alteração de status do papel de vendedor
+REVOKE INSERT ON PEDIDOS FROM ROLE R_VENDEDOR;
+REVOKE UPDATE (STATUS) ON PEDIDOS FROM ROLE R_VENDEDOR;
+
+-- 2) Correção de vulnerabilidade: ninguém mais executa a procedure vulnerável
+REVOKE EXECUTE ON PROCEDURE SP_BUSCA_VULNERAVEL FROM ROLE R_VENDEDOR;
+
+-- 3) Retira um PAPEL inteiro de um usuário (Ana deixa de ser do financeiro)
+REVOKE R_FINANCEIRO FROM USER ANA_GERENTE;
+COMMIT;
+
+-- DEPOIS: privilégios do papel R_VENDEDOR
+SELECT CAST(TRIM(RDB$RELATION_NAME) AS VARCHAR(20)) AS OBJETO,
+       CAST(COALESCE(TRIM(RDB$FIELD_NAME),'(todas)') AS VARCHAR(10)) AS COLUNA,
+       CAST(LIST(TRIM(RDB$PRIVILEGE), '') AS VARCHAR(10)) AS PRIVS
+FROM RDB$USER_PRIVILEGES WHERE RDB$USER = 'R_VENDEDOR' GROUP BY 1,2 ORDER BY 1,2;
+
+SELECT CAST(TRIM(RDB$RELATION_NAME) AS VARCHAR(20)) AS ROLES_DA_ANA
+FROM RDB$USER_PRIVILEGES WHERE RDB$USER = 'ANA_GERENTE' AND RDB$PRIVILEGE = 'M';

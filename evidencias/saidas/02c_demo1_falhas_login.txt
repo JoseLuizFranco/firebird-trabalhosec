@@ -1,0 +1,7 @@
+-- Tentativa 1: senha ERRADA para BRUNO_VENDAS
+Statement failed, SQLSTATE = 28000
+Your user name and password are not defined. Ask your database administrator to set up a Firebird login.
+-- Tentativa 2: usuário que NÃO existe
+Statement failed, SQLSTATE = 28000
+Your user name and password are not defined. Ask your database administrator to set up a Firebird login.
+(observe: a mensagem é idêntica - o Firebird não revela se o usuário existe)

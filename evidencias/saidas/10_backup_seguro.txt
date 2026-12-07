@@ -1,0 +1,70 @@
+=== 1) Backup LÓGICO com gbak (via Services API, consistente e online) ===
+gbak:    writing data for table LOG_CONEXOES 
+gbak:    writing data for table AUDITORIA_LOG 
+gbak:    writing data for table CHAVES_RSA 
+gbak:    writing data for table ITENS_PEDIDO 
+gbak:    writing data for table DADOS_BANCARIOS 
+gbak:    writing data for table PEDIDOS 
+gbak:    writing data for table PRODUTOS 
+gbak:    writing data for table CONTATOS 
+-rw-r--r-- 1 root root 51712 Dec  6 22:28 /backup/portal_b2b.fbk
+
+=== 2) RISCO: o .fbk NÃO é criptografado - dados legíveis com um simples 'strings' ===
+Mariana Souza
+mariana@alfa.com.br
+Rafael Lima
+rafael@beta.com.br
+joana@acme.ind.br
+--- CPFs presentes no arquivo:
+12345678901
+23456789012
+34567890123
+45678901234
+--- já a conta bancária cifrada (AES) NÃO aparece em claro:
+0
+
+=== 3) Proteção: criptografar (AES-256 + PBKDF2) e gerar hash de integridade ===
+total 108
+-rw-r--r-- 1 jlf jlf 51712 dez  6 22:28 portal_b2b.fbk
+-rw------- 1 jlf jlf 51744 dez  6 22:28 portal_b2b.fbk.enc
+-rw------- 1 jlf jlf    85 dez  6 22:28 portal_b2b.fbk.enc.sha256
+--- conteúdo legível no backup cifrado (esperado: 0 ocorrências):
+0
+--- verificação de integridade:
+portal_b2b.fbk.enc: OK
+
+=== 4) Restauração (decifrar -> gbak -c em um banco NOVO) ===
+backup decifrado
+restauração concluída
+
+             EMPRESAS               PEDIDOS                  LOGS 
+===================== ===================== ===================== 
+                    4                     6                    15 
+
+--- os privilégios (GRANTs) viajam DENTRO do backup:
+
+   GRANTS_RESTAURADOS 
+===================== 
+                   36 
+
+
+=== 5) Backup FÍSICO incremental com nbackup (nível 0 = completo, nível 1 = diferencial) ===
+time elapsed	0 sec 
+page reads	276 
+page writes	275
+nível 0 ok
+time elapsed	0 sec 
+page reads	18 
+page writes	18
+nível 1 ok
+-rw-r----- 1 root root 4505600 Dec  6 22:28 /backup/portal_n0.nbk
+-rw-r----- 1 root root  294912 Dec  6 22:28 /backup/portal_n1.nbk
+
+=== 6) Permissões dos arquivos no servidor (somente o usuário 'firebird') ===
+total 9196
+-rw------- 1 firebird firebird   51712 Dec  6 22:28 portal_b2b.fbk
+-rw------- 1 firebird firebird 4505600 Dec  6 22:28 portal_n0.nbk
+-rw------- 1 firebird firebird  294912 Dec  6 22:28 portal_n1.nbk
+-rw------- 1 firebird firebird 4505600 Dec  6 22:28 portal_restaurado.fdb
+-rw------- 1 firebird firebird   51712 Dec  6 22:28 restaurado.fbk
+-rw-rw---- 1 root root 4784128 Dec  6 22:28 /var/lib/firebird/data/portal_b2b.fdb
